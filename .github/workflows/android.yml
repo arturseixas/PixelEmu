@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: Copyright 2026 PixelEmu contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds the PixelEmu APK (Eden-based Switch emulator tuned for the Google Pixel 10 Pro,
+# Tensor G5 / PowerVR DXT-48-1536) and publishes it as a GitHub pre-release.
+
+name: Android APK
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: "30.0.16248370"
+  CMAKE_VERSION: "3.31.6"
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 4G
+  CCACHE_COMPRESS: "true"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup \
+                      /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium \
+                      /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends glslang-tools ccache ninja-build \
+                                  autoconf automake libtool pkg-config nasm
+          glslangValidator --version
+
+      - name: Install Android NDK and CMake
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
+                                  "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Restore build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ccache
+            .cache/cpm
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: pixelemu-android-${{ hashFiles('cpmfile.json', '**/cpmfile.json', 'src/android/**/*.kts') }}-${{ github.sha }}
+          restore-keys: |
+            pixelemu-android-${{ hashFiles('cpmfile.json', '**/cpmfile.json', 'src/android/**/*.kts') }}-
+            pixelemu-android-
+
+      - name: Build APK
+        env:
+          CCACHE: "true"
+          GIT_TAG_NAME: pixelemu-${{ github.run_number }}
+        run: |
+          ccache -z || true
+          chmod +x .ci/android/build.sh
+          .ci/android/build.sh -t standard -b Release
+          ccache -s || true
+
+      - name: Collect APK
+        id: apk
+        run: |
+          mkdir -p out
+          APK=$(ls artifacts/*.apk | head -n 1)
+          NAME="PixelEmu-Pixel10Pro-${GITHUB_RUN_NUMBER}.apk"
+          cp "$APK" "out/$NAME"
+          sha256sum "out/$NAME" | tee "out/$NAME.sha256"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelEmu-apk
+          path: out/*
+          if-no-files-found: error
+
+      - name: Publish pre-release
+        if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pixelemu-${{ github.run_number }}
+          name: PixelEmu build ${{ github.run_number }} (Pixel 10 Pro)
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: out/*
+          body: |
+            PixelEmu: Eden-based Nintendo Switch emulator tuned for the Google Pixel 10 Pro
+            (Tensor G5, PowerVR DXT-48-1536).
+
+            Commit: ${{ github.sha }}
+
+            Install the APK on the phone, then add your own `prod.keys`, firmware and game dumps.
