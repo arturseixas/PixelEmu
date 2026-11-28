@@ -257,6 +257,7 @@ private:
     struct State {
         VkRenderPass renderpass{};
         VkFramebuffer framebuffer{};
+        VkFramebuffer base_framebuffer{}; ///< Framebuffer::Handle() of the active pass.
         VkExtent2D render_area = {0, 0};
         GraphicsPipeline* graphics_pipeline = nullptr;
         bool is_rescaling = false;

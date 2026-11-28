@@ -627,6 +627,10 @@ void RasterizerVulkan::Clear(u32 layer_count) {
     query_cache.CounterEnable(VideoCommon::QueryType::ZPassPixelCount64, maxwell3d->regs.zpass_pixel_count_enable);
     UpdateViewportsState(regs);
 
+    // The draw-based clear path only renders to layer 0.
+    const bool clear_layer0_with_draw = device.HasBrokenClearAttachments() &&
+                                        regs.clear_surface.layer == 0 && layer_count <= 1;
+
     const u32 color_attachment = regs.clear_surface.RT;
     if (use_color && framebuffer->HasAspectColorBit(color_attachment)) {
         const auto format = VideoCore::Surface::PixelFormatFromRenderTargetFormat(regs.rt[color_attachment].format);
@@ -644,19 +648,19 @@ void RasterizerVulkan::Clear(u32 layer_count) {
                 clear_value.color.int32[i] = s32(f32(s64(int_size - 1) << 1) * (regs.clear_color[i] - 0.5f));
         }
 
-        if (color_full_channels) {
-            if (can_defer_clear) {
-                scheduler.DeferColorClear(framebuffer, color_attachment, clear_value);
-            } else {
-                scheduler.Record([color_attachment, clear_value, clear_rect](vk::CommandBuffer cmdbuf) {
-                    const VkClearAttachment attachment{
-                        .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                        .colorAttachment = color_attachment,
-                        .clearValue = clear_value,
-                    };
-                    cmdbuf.ClearAttachments(attachment, clear_rect);
-                });
-            }
+        // Drivers with a broken vkCmdClearAttachments (PowerVR) clear float targets with a draw.
+        const bool clear_with_draw = clear_layer0_with_draw && !is_integer;
+        if (color_full_channels && can_defer_clear) {
+            scheduler.DeferColorClear(framebuffer, color_attachment, clear_value);
+        } else if (color_full_channels && !clear_with_draw) {
+            scheduler.Record([color_attachment, clear_value, clear_rect](vk::CommandBuffer cmdbuf) {
+                const VkClearAttachment attachment{
+                    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                    .colorAttachment = color_attachment,
+                    .clearValue = clear_value,
+                };
+                cmdbuf.ClearAttachments(attachment, clear_rect);
+            });
         } else {
             u8 color_mask = u8(regs.clear_surface.R | regs.clear_surface.G << 1 | regs.clear_surface.B << 2 | regs.clear_surface.A << 3);
             Region2D dst_region = {
@@ -695,6 +699,15 @@ void RasterizerVulkan::Clear(u32 layer_count) {
         ds_value.depthStencil.depth = regs.clear_depth;
         ds_value.depthStencil.stencil = regs.clear_stencil;
         scheduler.DeferDepthStencilClear(framebuffer, ds_value);
+    } else if (clear_layer0_with_draw) {
+        const bool clear_depth = (aspect_flags & VK_IMAGE_ASPECT_DEPTH_BIT) != 0;
+        const u8 stencil_write_mask = (aspect_flags & VK_IMAGE_ASPECT_STENCIL_BIT) != 0 ? 0xFF : 0;
+        Region2D dst_region = {
+            Offset2D{.x = clear_rect.rect.offset.x, .y = clear_rect.rect.offset.y},
+            Offset2D{.x = clear_rect.rect.offset.x + s32(clear_rect.rect.extent.width),
+                     .y = clear_rect.rect.offset.y + s32(clear_rect.rect.extent.height)}};
+        blit_image.ClearDepthStencil(framebuffer, clear_depth, regs.clear_depth, stencil_write_mask,
+                                     regs.clear_stencil, 0xFF, dst_region);
     } else {
         scheduler.Record([clear_depth = regs.clear_depth, clear_stencil = regs.clear_stencil,
                           clear_rect, aspect_flags](vk::CommandBuffer cmdbuf) {

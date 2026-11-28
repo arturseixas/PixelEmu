@@ -7,6 +7,8 @@
 #pragma once
 
 #include <span>
+#include <utility>
+#include <vector>
 
 #include "video_core/texture_cache/texture_cache_base.h"
 
@@ -229,6 +231,11 @@ public:
         return *framebuffer;
     }
 
+    /// Returns the framebuffer handle to begin the given render pass (the base one or a
+    /// clear/discard variant) with. Drivers that need framebuffers created against the exact
+    /// render pass get a lazily created framebuffer per variant.
+    [[nodiscard]] VkFramebuffer HandleFor(VkRenderPass pass) const;
+
     [[nodiscard]] VkRenderPass RenderPass() const noexcept {
         return renderpass;
     }
@@ -334,6 +341,9 @@ private:
     mutable std::array<u32, NUM_MEMOIZED_RENDER_PASS_VARIANTS> variant_keys{};
     mutable std::array<VkRenderPass, NUM_MEMOIZED_RENDER_PASS_VARIANTS> variant_render_passes{};
     mutable u32 num_memoized_variants{};
+    std::vector<VkImageView> framebuffer_attachments;
+    u32 framebuffer_layers{1};
+    mutable std::vector<std::pair<VkRenderPass, vk::Framebuffer>> variant_framebuffers;
 };
 
 class Image : public VideoCommon::ImageBase {

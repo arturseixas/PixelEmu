@@ -95,10 +95,11 @@ void Scheduler::DispatchWork() {
 
 void Scheduler::BeginRenderPassImpl(const Framebuffer* framebuffer, VkRenderPass renderpass,
                                     const VkClearValue* clear_values, u32 clear_value_count) {
-    const VkFramebuffer framebuffer_handle = framebuffer->Handle();
+    const VkFramebuffer framebuffer_handle = framebuffer->HandleFor(renderpass);
     const VkExtent2D render_area = framebuffer->RenderArea();
     state.renderpass = renderpass;
     state.framebuffer = framebuffer_handle;
+    state.base_framebuffer = framebuffer->Handle();
     state.render_area = render_area;
 
     if (GPU::Logging::IsActive() && Settings::values.gpu_log_vulkan_calls.GetValue()) {
@@ -209,7 +210,10 @@ void Scheduler::RequestRenderpass(const Framebuffer* framebuffer) {
     const VkRenderPass renderpass = framebuffer->RenderPass();
     const VkFramebuffer framebuffer_handle = framebuffer->Handle();
     const VkExtent2D render_area = framebuffer->RenderArea();
-    if (renderpass == state.renderpass && framebuffer_handle == state.framebuffer &&
+    // A pass begun with a clear/discard variant of this framebuffer's render pass only differs in
+    // load/store ops, so it is compatible: keep drawing into it instead of splitting the pass
+    // (which on tilers costs a full tile store + reload and would reload discarded MSAA data).
+    if (state.renderpass && framebuffer_handle == state.base_framebuffer &&
         render_area.width == state.render_area.width &&
         render_area.height == state.render_area.height) {
         return;

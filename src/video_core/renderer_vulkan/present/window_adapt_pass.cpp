@@ -211,26 +211,13 @@ void WindowAdaptPass::Draw(const Device& device, RasterizerVulkan& rasterizer, S
         const f32 bg_red = Settings::values.bg_red.GetValue() / 255.0f;
         const f32 bg_green = Settings::values.bg_green.GetValue() / 255.0f;
         const f32 bg_blue = Settings::values.bg_blue.GetValue() / 255.0f;
-        const VkClearAttachment clear_attachment{
-            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-            .colorAttachment = 0,
-            .clearValue =
-                {
-                    .color = {.float32 = {bg_red, bg_green, bg_blue, 1.0f}},
-                },
-        };
-        const VkClearRect clear_rect{
-            .rect =
-                {
-                    .offset = {0, 0},
-                    .extent = render_area,
-                },
-            .baseArrayLayer = 0,
-            .layerCount = 1,
+        // Clear through the render pass load op instead of vkCmdClearAttachments: it is free on
+        // tilers and avoids the PowerVR crash inside IMG_vkCmdClearAttachments.
+        const VkClearValue clear_value{
+            .color = {.float32 = {bg_red, bg_green, bg_blue, 1.0f}},
         };
 
-        BeginRenderPass(cmdbuf, renderpass, host_framebuffer, render_area);
-        cmdbuf.ClearAttachments({clear_attachment}, {clear_rect});
+        BeginRenderPass(cmdbuf, renderpass, host_framebuffer, render_area, &clear_value);
 
         for (size_t i = 0; i < layer_count; i++) {
             cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, graphics_pipelines[i]);
@@ -293,7 +280,7 @@ void WindowAdaptPass::CreateVertexShader(const Device& device) {
 }
 
 void WindowAdaptPass::CreateRenderPass(const Device& device, VkFormat frame_format) {
-    render_pass = CreateWrappedRenderPass(device, frame_format, VK_IMAGE_LAYOUT_UNDEFINED);
+    render_pass = CreateWrappedRenderPass(device, frame_format, VK_IMAGE_LAYOUT_UNDEFINED, true);
 }
 
 void WindowAdaptPass::CreatePipelines(const Device& device) {

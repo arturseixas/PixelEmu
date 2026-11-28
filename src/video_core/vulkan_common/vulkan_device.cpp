@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cstring>
 #include <bitset>
 #include <chrono>
 #include <filesystem>
@@ -469,6 +470,7 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
     const bool is_mvk = driver_id == VK_DRIVER_ID_MOLTENVK;
     const bool is_qualcomm = driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
     const bool is_turnip = driver_id == VK_DRIVER_ID_MESA_TURNIP;
+    const bool is_powervr = driver_id == VK_DRIVER_ID_IMAGINATION_PROPRIETARY;
 
     if (!is_suitable)
         LOG_WARNING(Render_Vulkan, "Unsuitable driver - continuing anyways");
@@ -661,6 +663,39 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
         properties.properties.limits.maxVertexInputBindings = 32;
     }
 
+    if (is_powervr) {
+        // PixelEmu: Imagination PowerVR Volcanic (Pixel 10 DXT-48-1536 / Pixel 11 CXTP-48-1536).
+        // The hardware runs 128-wide subgroups (sr14 inst_num 0..127, SLOT cross-lane registers);
+        // cross-lane ops are lowered in software by the driver and some of those paths are broken.
+        LOG_INFO(Render_Vulkan, "PowerVR: subgroupSize={} (min {} max {}), driver {}",
+                 properties.subgroup_properties.subgroupSize,
+                 properties.subgroup_size_control.minSubgroupSize,
+                 properties.subgroup_size_control.maxSubgroupSize,
+                 properties.properties.driverVersion);
+
+        // vkCreateGraphicsPipelines returns VK_ERROR_UNKNOWN for fragment shaders that use
+        // OpGroupNonUniformQuadSwap/QuadBroadcast; use the shuffle-based quad emulation instead.
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers fail to compile subgroup quad operations");
+        properties.subgroup_properties.supportedOperations &= ~VK_SUBGROUP_FEATURE_QUAD_BIT;
+
+        // Subgroup reductions (subgroupAdd and friends) fail pipeline creation with
+        // VK_ERROR_UNKNOWN; host compute passes have shared-memory fallbacks.
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers fail to compile subgroup arithmetic");
+        properties.subgroup_properties.supportedOperations &= ~VK_SUBGROUP_FEATURE_ARITHMETIC_BIT;
+
+        // SIGSEGV inside IMG_vkCmdClearAttachments; clear with a draw instead.
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers crash in vkCmdClearAttachments");
+        has_broken_clear_attachments = true;
+
+        // Framebuffers misbehave when begun with a compatible render pass that has different
+        // load/store ops than the one they were created with (see docs/DriverBugs.md).
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers need framebuffers matching the render pass");
+        needs_exact_framebuffer_render_pass = true;
+
+        // Mixing depth STORE with stencil DONT_CARE faults in the driver's ZLS setup.
+        needs_matching_depth_stencil_ops = true;
+    }
+
     const auto dyna_state = Settings::values.dyna_state.GetValue();
     switch (dyna_state) {
     case Settings::ExtendedDynamicState::Disabled:
@@ -694,6 +729,15 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
     default:
         // Level 3: Enable all (EDS1 + EDS2 + EDS3)
         break;
+    }
+
+    if (is_powervr && extensions.extended_dynamic_state3) {
+        // PowerVR has rendering problems with anything related to EDS3 (docs/user/Settings.md).
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers have broken VK_EXT_extended_dynamic_state3");
+        RemoveExtensionFeature(extensions.extended_dynamic_state3, features.extended_dynamic_state3,
+                               VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME);
+        dynamic_state3_blending = false;
+        dynamic_state3_enables = false;
     }
 
     // VK_EXT_vertex_input_dynamic_state
@@ -779,6 +823,19 @@ Device::~Device() {
     vmaDestroyAllocator(allocator);
 }
 
+bool Device::IsPipelineCacheDataCompatible(const void* data, size_t size) const {
+    VkPipelineCacheHeaderVersionOne header{};
+    if (data == nullptr || size < sizeof(header)) {
+        return false;
+    }
+    std::memcpy(&header, data, sizeof(header));
+    const auto& props = properties.properties;
+    return header.headerSize >= sizeof(header) && header.headerSize <= size &&
+           header.headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE &&
+           header.vendorID == props.vendorID && header.deviceID == props.deviceID &&
+           std::memcmp(header.pipelineCacheUUID, props.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+}
+
 void Device::LoadStaticPipelineCache() {
     const auto create = [this](size_t size, const void* data) {
         static_pipeline_cache = logical.CreatePipelineCache({
@@ -826,7 +883,12 @@ void Device::LoadStaticPipelineCache() {
         create(0, nullptr);
         return;
     }
-    create(data.size(), data.empty() ? nullptr : data.data());
+    if (!IsPipelineCacheDataCompatible(data.data(), data.size())) {
+        LOG_INFO(Render_Vulkan, "Discarding static pipeline cache from another device or driver");
+        create(0, nullptr);
+        return;
+    }
+    create(data.size(), data.data());
 }
 
 void Device::SaveStaticPipelineCache() const {

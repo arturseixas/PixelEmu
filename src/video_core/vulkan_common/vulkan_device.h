@@ -947,6 +947,26 @@ FN_MAX_LIMIT_LIST
         return has_broken_parallel_compiling;
     }
 
+    /// Returns true if a serialized VkPipelineCache blob was produced by this exact device and
+    /// driver build. Some drivers (PowerVR) crash when handed stale or foreign cache data.
+    bool IsPipelineCacheDataCompatible(const void* data, size_t size) const;
+
+    /// Returns true if vkCmdClearAttachments must be avoided in favor of draw-based clears.
+    bool HasBrokenClearAttachments() const {
+        return has_broken_clear_attachments;
+    }
+
+    /// Returns true if a framebuffer must only be used with the exact render pass it was created
+    /// with, even when another render pass is compatible (differs only in load/store ops).
+    bool NeedsExactFramebufferRenderPass() const {
+        return needs_exact_framebuffer_render_pass;
+    }
+
+    /// Returns true if stencil load/store ops must always match the depth ones.
+    bool NeedsMatchingDepthStencilOps() const {
+        return needs_matching_depth_stencil_ops;
+    }
+
     /// Returns the vendor name reported from Vulkan.
     std::string_view GetVendorName() const {
         return properties.driver.driverName;
@@ -1096,6 +1116,11 @@ FN_MAX_LIMIT_LIST
         return properties.driver.driverID == VK_DRIVER_ID_NVIDIA_PROPRIETARY;
     }
 
+    /// Returns true for the Imagination PowerVR proprietary driver (e.g. Pixel 10 DXT-48-1536).
+    bool IsPowerVR() const noexcept {
+        return properties.driver.driverID == VK_DRIVER_ID_IMAGINATION_PROPRIETARY;
+    }
+
     bool IsMoltenVK() const noexcept {
         return properties.driver.driverID == VK_DRIVER_ID_MOLTENVK;
     }
@@ -1229,6 +1254,9 @@ private:
     bool has_broken_cube_compatibility{};      ///< Has broken cube compatibility bit
     bool has_broken_descriptor_aliasing{};     ///< Miscompiles descriptors aliased on one binding
     bool has_broken_parallel_compiling{};      ///< Has broken parallel shader compiling.
+    bool has_broken_clear_attachments{};       ///< vkCmdClearAttachments crashes or corrupts.
+    bool needs_exact_framebuffer_render_pass{}; ///< Framebuffers only work with their render pass.
+    bool needs_matching_depth_stencil_ops{};   ///< Stencil ops must mirror depth ops.
     bool has_renderdoc{};                      ///< Has RenderDoc attached
     bool has_nsight_graphics{};                ///< Has Nsight Graphics attached
     bool has_radeon_gpu_profiler{};            ///< Has Radeon GPU Profiler attached.

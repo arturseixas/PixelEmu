@@ -52,6 +52,9 @@ using VideoCore::Surface::SurfaceType;
             const SurfaceType surface_type = GetSurfaceType(format);
             const bool has_stencil = surface_type == SurfaceType::DepthStencil ||
                                      surface_type == SurfaceType::Stencil;
+            // PowerVR faults in its ZLS setup when depth and stencil ops diverge; stencil ops are
+            // ignored for formats without stencil, so mirroring them is always valid.
+            const bool mirror_ops = has_stencil || device.NeedsMatchingDepthStencilOps();
 
             return {
                 .flags = {},
@@ -59,8 +62,8 @@ using VideoCore::Surface::SurfaceType;
                 .samples = samples,
                 .loadOp = load_op,
                 .storeOp = store_op,
-                .stencilLoadOp = has_stencil ? load_op : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-                .stencilStoreOp = has_stencil ? store_op : VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                .stencilLoadOp = mirror_ops ? load_op : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                .stencilStoreOp = mirror_ops ? store_op : VK_ATTACHMENT_STORE_OP_DONT_CARE,
                 .initialLayout = VK_IMAGE_LAYOUT_GENERAL,
                 .finalLayout = VK_IMAGE_LAYOUT_GENERAL,
             };

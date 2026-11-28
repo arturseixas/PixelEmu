@@ -1138,8 +1138,13 @@ vk::PipelineCache PipelineCache::LoadVulkanPipelineCache(const std::filesystem::
         std::vector<char> cache_data(cache_size);
         file.read(cache_data.data(), cache_size);
 
+        if (!device.IsPipelineCacheDataCompatible(cache_data.data(), cache_size)) {
+            LOG_INFO(Render_Vulkan, "Discarding Vulkan driver pipeline cache from another driver");
+            return create_pipeline_cache(0, nullptr);
+        }
+
         LOG_INFO(Render_Vulkan,
-                 "Loaded Vulkan driver pipeline cache: ", Common::FS::PathToUTF8String(filename));
+                 "Loaded Vulkan driver pipeline cache: {}", Common::FS::PathToUTF8String(filename));
 
         return create_pipeline_cache(cache_size, cache_data.data());
 

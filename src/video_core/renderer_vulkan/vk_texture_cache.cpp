@@ -3226,6 +3226,11 @@ void Framebuffer::UseRenderPass(TextureCacheRuntime& runtime,
 
 void Framebuffer::CreateVkFramebuffer(TextureCacheRuntime& runtime,
                                       std::span<const VkImageView> attachments, u32 layers) {
+    if (runtime.device.NeedsExactFramebufferRenderPass()) {
+        framebuffer_attachments.assign(attachments.begin(), attachments.end());
+        framebuffer_layers = layers;
+        variant_framebuffers.clear();
+    }
     framebuffer = runtime.device.GetLogical().CreateFramebuffer({
         .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
         .pNext = nullptr,
@@ -3246,6 +3251,31 @@ void Framebuffer::MarkResolveShadowsUpToDate() const {
     for (u32 index = 0; index < num_resolve_shadows; ++index) {
         runtime_ptr->MarkResolveShadowUpToDate(resolve_shadow_images[index]);
     }
+}
+
+VkFramebuffer Framebuffer::HandleFor(VkRenderPass pass) const {
+    if (pass == renderpass || framebuffer_attachments.empty() || runtime_ptr == nullptr) {
+        return *framebuffer;
+    }
+    for (const auto& [variant_pass, variant_framebuffer] : variant_framebuffers) {
+        if (variant_pass == pass) {
+            return *variant_framebuffer;
+        }
+    }
+    vk::Framebuffer created = runtime_ptr->device.GetLogical().CreateFramebuffer({
+        .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+        .pNext = nullptr,
+        .flags = 0,
+        .renderPass = pass,
+        .attachmentCount = static_cast<u32>(framebuffer_attachments.size()),
+        .pAttachments = framebuffer_attachments.data(),
+        .width = render_area.width,
+        .height = render_area.height,
+        .layers = framebuffer_layers,
+    });
+    const VkFramebuffer handle = *created;
+    variant_framebuffers.emplace_back(pass, std::move(created));
+    return handle;
 }
 
 VkRenderPass Framebuffer::RenderPassVariant(u32 color_clear_mask, bool depth_stencil_clear,

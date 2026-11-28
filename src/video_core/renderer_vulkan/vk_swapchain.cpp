@@ -310,17 +310,18 @@ void Swapchain::CreateSwapchain(const VkSurfaceCapabilitiesKHR& capabilities) {
         swapchain_ci.queueFamilyIndexCount = static_cast<u32>(queue_indices.size());
         swapchain_ci.pQueueFamilyIndices = queue_indices.data();
     }
-    // According to Vulkan spec, when using VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR,
-    // the base format (imageFormat) MUST be included in pViewFormats
-    const std::array view_formats{
-        swapchain_ci.imageFormat,  // Base format MUST be first
-        VK_FORMAT_B8G8R8A8_UNORM,
-        VK_FORMAT_B8G8R8A8_SRGB,
-#ifdef __ANDROID__
-        VK_FORMAT_R8G8B8A8_UNORM,  // Android may use RGBA
-        VK_FORMAT_R8G8B8A8_SRGB,
-#endif
-    };
+    // Include imageFormat's own UNORM/SRGB pair only — never both the BGRA and RGBA orderings
+    // in the same list. Some drivers (e.g. PowerVR) silently corrupt output when a mutable-
+    // format swapchain's view list mixes channel orderings, even though it's spec-legal (both
+    // are in the same 32-bit compatibility class). Eden never actually creates a view of the
+    // swapchain image in a different format (CurrentImage() is only ever blitted/copied into),
+    // so there's no need for more than imageFormat's own pair here.
+    const bool image_format_is_rgba_ordered = swapchain_ci.imageFormat == VK_FORMAT_R8G8B8A8_UNORM ||
+                                              swapchain_ci.imageFormat == VK_FORMAT_R8G8B8A8_SRGB;
+    const std::array view_formats =
+        image_format_is_rgba_ordered
+            ? std::array{VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SRGB}
+            : std::array{VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_SRGB};
     VkImageFormatListCreateInfo format_list{
         .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO_KHR,
         .pNext = nullptr,
