@@ -2508,7 +2508,10 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
 
         @Synchronized
         fun changeProgram(programIndex: Int) {
-            emulationThread.join()
+            // Not set when this fragment attached to a session started by a previous instance.
+            if (this::emulationThread.isInitialized) {
+                emulationThread.join()
+            }
             emulationThread = Thread({
                 Log.debug("[EmulationFragment] Starting emulation thread.")
                 NativeLibrary.run(gamePath, programIndex, false)
@@ -2576,6 +2579,15 @@ class EmulationFragment : Fragment(), SurfaceHolder.Callback {
             when (state) {
                 State.STOPPED -> {
                     NativeLibrary.surfaceChanged(currentSurface)
+                    if (NativeLibrary.isRunning()) {
+                        // The activity was recreated while the game kept running natively;
+                        // booting it again would run two emulation sessions at once.
+                        Log.warning(
+                            "[EmulationFragment] Emulation already running, attaching the surface."
+                        )
+                        state = if (NativeLibrary.isPaused()) State.PAUSED else State.RUNNING
+                        return
+                    }
                     emulationThread = Thread({
                         Log.debug("[EmulationFragment] Starting emulation thread.")
                         NativeLibrary.run(gamePath, programIndex, true)

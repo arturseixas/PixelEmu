@@ -7,6 +7,7 @@
 #define VMA_IMPLEMENTATION
 #include "video_core/vulkan_common/vma.h"
 
+#include <atomic>
 #include <codecvt>
 #include <cstdio>
 #include <cstring>
@@ -534,8 +535,17 @@ static Core::SystemResultStatus RunEmulation(const std::string& filepath,
         return Core::SystemResultStatus::ErrorLoader;
     }
 
+    // A recreated EmulationActivity must never boot a second session on the same System while
+    // the first one is still running: that corrupts the HLE kernel state.
+    static std::atomic_bool emulation_active{false};
+    if (emulation_active.exchange(true)) {
+        LOG_ERROR(Frontend, "Emulation is already running, not starting a second session");
+        return Core::SystemResultStatus::Success;
+    }
+
     SCOPE_EXIT {
         EmulationSession::GetInstance().ShutdownEmulation();
+        emulation_active = false;
     };
 
     jconst result = EmulationSession::GetInstance().InitializeEmulation(filepath, program_index,

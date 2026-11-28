@@ -89,7 +89,14 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         binding = ActivityMainBinding.inflate(layoutInflater)
 
         display?.let {
-            val supportedModes = it.supportedModes
+            // Only consider modes at the current resolution: on phones that offer several
+            // resolutions (Pixel 10 Pro), picking another one rescales the whole UI, which
+            // changes the density and recreates the activities.
+            val currentMode = it.mode
+            val supportedModes = it.supportedModes.filter { mode ->
+                mode.physicalWidth == currentMode.physicalWidth &&
+                    mode.physicalHeight == currentMode.physicalHeight
+            }
             val maxRefreshRate = supportedModes.maxByOrNull { mode -> mode.refreshRate }
 
             if (maxRefreshRate != null) {
