@@ -27,7 +27,8 @@ object CrashReporter {
     private const val JAVA_CRASH_FILE = "pixelemu_java_crash.txt"
     private const val REPORT_FILE = "pixelemu_crash.txt"
     private const val MAX_FRAMES = 48
-    private const val LOG_TAIL_BYTES = 12 * 1024
+    private const val LOG_TAIL_BYTES = 256 * 1024
+    private const val LOG_TAIL_LINES = 120
 
     /** Report of the previous crash, if it has not been shown yet. */
     @Volatile
@@ -141,6 +142,7 @@ object CrashReporter {
         else -> "reason $reason"
     }
 
+    /** Last lines of the log, without the settings dump printed when a game starts. */
     private fun readTail(file: File): String {
         RandomAccessFile(file, "r").use { raf ->
             val start = (raf.length() - LOG_TAIL_BYTES).coerceAtLeast(0)
@@ -148,7 +150,10 @@ object CrashReporter {
             val bytes = ByteArray((raf.length() - start).toInt())
             raf.readFully(bytes)
             val text = String(bytes, Charsets.UTF_8)
-            return if (start > 0) text.substringAfter('\n') else text
+            val lines = (if (start > 0) text.substringAfter('\n') else text)
+                .lines()
+                .filterNot { it.contains("LogSettings: -- ") }
+            return lines.takeLast(LOG_TAIL_LINES).joinToString("\n", postfix = "\n")
         }
     }
 

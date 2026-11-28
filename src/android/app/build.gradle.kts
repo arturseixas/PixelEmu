@@ -86,7 +86,6 @@ android {
                         "-DBUILD_TESTING=OFF",
                         "-DYUZU_TESTS=OFF",
                         "-DDYNARMIC_TESTS=OFF",
-                        "-DPIXELEMU_TENSOR_G5=ON", // Pixel 10 Pro CPU tuning
                         *extraCMakeArgs.toTypedArray()
                     )
                 )

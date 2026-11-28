@@ -57,7 +57,10 @@ marcadas como *geral*, que valem para qualquer GPU:
 | Problemas com `VK_EXT_extended_dynamic_state3` | EDS3 nunca é ativado |
 | Crash em `vkCreatePipelineCache` com cache antigo/de outro driver | Cabeçalho do cache (vendor/device/UUID) validado antes do uso (*geral*) |
 | Saída corrompida/borrada na tela ([eden#398](https://github.com/eden-emulator/Issue-Reports/issues/398)) | Lista de formatos da swapchain sem misturar BGRA/RGBA, e shader de apresentação sem cadeia de branches (do fork `nicman23/mirror`, *geral*) |
-| CPU Tensor G5 (Cortex-X4 + A725 + A520) | Build com `-march=armv8.7-a -mtune=cortex-x4`, sem SVE |
+| CPU Tensor G5 (Cortex-X4 + A725 + A520) | Opção de CMake `PIXELEMU_TENSOR_G5` (`-march=armv8.7-a -mtune=cortex-x4`, sem SVE). Fica desligada por enquanto, até a emulação estar estável no aparelho |
+| Tela inicial fecha no Android 17 (consulta ao driver criava uma superfície Vulkan "fantasma") | Consulta sem janela e sem crash em caso de erro |
+| Crash ao voltar do seletor de arquivos na configuração inicial | A página é redesenhada quando a tela do app foi recriada |
+| Diagnóstico sem PC | Relatório de crash na abertura seguinte, com Copiar/Compartilhar |
 
 ### O que o freepvr informa
 
