@@ -63,7 +63,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.eden.eden_emulator"
+        applicationId = "dev.pixelemu.pixel10pro"
         minSdk = 24
         targetSdk = 36
         versionName = getGitVersion()
@@ -86,6 +86,7 @@ android {
                         "-DBUILD_TESTING=OFF",
                         "-DYUZU_TESTS=OFF",
                         "-DDYNARMIC_TESTS=OFF",
+                        "-DPIXELEMU_TENSOR_G5=ON", // Pixel 10 Pro CPU tuning
                         *extraCMakeArgs.toTypedArray()
                     )
                 )
@@ -182,12 +183,12 @@ android {
     flavorDimensions.add("version")
     productFlavors {
         create("mainline") {
-            manifestPlaceholders += mapOf("appNameBase" to "Eden")
+            manifestPlaceholders += mapOf("appNameBase" to "PixelEmu")
             dimension = "version"
             isDefault = true
             minSdk = 33
 
-            resValue("string", "app_name_suffixed", "Eden")
+            resValue("string", "app_name_suffixed", "PixelEmu")
 
             ndk {
                 abiFilters += listOf("arm64-v8a")
@@ -261,12 +262,12 @@ android {
     }
 
     productFlavors.all {
-        val currentName = manifestPlaceholders["appNameBase"] as? String ?: "Eden"
+        val currentName = manifestPlaceholders["appNameBase"] as? String ?: "PixelEmu"
         val suffix = if (isNightly) " Nightly" else ""
 
         // apply nightly suffix I/A
         resValue("string", "app_name_suffixed", "$currentName$suffix")
-        resValue("string", "app_name", "Eden$suffix")
+        resValue("string", "app_name", "PixelEmu$suffix")
     }
 
     sourceSets {

@@ -37,6 +37,16 @@ if (NOT DEFINED ARCHITECTURE)
     message(FATAL_ERROR "Architecture didn't make it out of scope, did you delete DetectArchitecture.cmake?")
 endif()
 
+# PixelEmu: Google Tensor G5 (Pixel 10 Pro) = 1x Cortex-X4 + 5x Cortex-A725 + 2x Cortex-A520,
+# all Armv9.2-A. Target Armv8.7-A (LSE, RCpc, dotprod, i8mm, BF16) without SVE so that no code
+# path depends on the kernel exposing SVE, and tune for the big cores the emulator runs on.
+option(PIXELEMU_TENSOR_G5 "Tune the build for the Google Tensor G5 (Pixel 10 Pro)" OFF)
+if (PIXELEMU_TENSOR_G5 AND ARCHITECTURE_arm64)
+    message(STATUS "[PixelEmu] Tuning for Tensor G5: -march=armv8.7-a -mtune=cortex-x4")
+    string(APPEND CMAKE_C_FLAGS " -march=armv8.7-a -mtune=cortex-x4")
+    string(APPEND CMAKE_CXX_FLAGS " -march=armv8.7-a -mtune=cortex-x4")
+endif()
+
 # Needed for FFmpeg w/ VAAPI and DRM
 if (OPENBSD)
     # OpenBSD 7.8 broke libcxx when upgrading, so we must define the PSTL backend manually
