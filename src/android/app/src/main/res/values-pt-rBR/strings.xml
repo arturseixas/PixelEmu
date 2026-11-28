@@ -930,4 +930,9 @@
     <!-- Licenses screen strings -->
     <string name="licenses">Licenças</string>
     <string name="license_fidelityfx_fsr_description">Upscaling de alta qualidade da AMD</string>
-    </resources>
+    <string name="crash_report_title">O PixelEmu fechou inesperadamente</string>
+    <string name="crash_report_description">A última sessão travou. Copie ou compartilhe este relatório para que o problema possa ser corrigido. A busca automática de jogos foi pausada nesta abertura; puxe a lista de jogos para baixo para buscar de novo.</string>
+    <string name="crash_report_copy">Copiar</string>
+    <string name="crash_report_share">Compartilhar</string>
+    <string name="crash_report_copied">Relatório de crash copiado</string>
+</resources>

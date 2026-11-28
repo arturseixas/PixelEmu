@@ -829,6 +829,11 @@
     <string name="reset_all_settings_description">All advanced settings will be reset to their default configuration. This can not be undone.</string>
     <string name="settings_reset">Settings reset</string>
     <string name="close">Close</string>
+    <string name="crash_report_title">PixelEmu closed unexpectedly</string>
+    <string name="crash_report_description">The last session crashed. Copy or share this report so the problem can be fixed. Automatic game scanning is paused for this launch; pull down the game list to scan again.</string>
+    <string name="crash_report_copy">Copy</string>
+    <string name="crash_report_share">Share</string>
+    <string name="crash_report_copied">Crash report copied</string>
     <string name="learn_more">Learn more</string>
     <string name="auto">Auto</string>
     <string name="submit">Submit</string>

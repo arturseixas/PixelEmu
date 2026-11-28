@@ -20,6 +20,7 @@ import kotlinx.serialization.json.Json
 import org.yuzu.yuzu_emu.NativeLibrary
 import org.yuzu.yuzu_emu.R
 import org.yuzu.yuzu_emu.YuzuApplication
+import org.yuzu.yuzu_emu.utils.CrashReporter
 import org.yuzu.yuzu_emu.utils.GameFolderOperations
 import org.yuzu.yuzu_emu.utils.GameHelper
 import org.yuzu.yuzu_emu.utils.NativeConfig
@@ -58,7 +59,11 @@ class GamesViewModel : ViewModel() {
         NativeLibrary.reloadKeys()
 
         getGameDirsAndExternalContent()
-        reloadGames(directoriesChanged = false, firstStartup = true)
+        // If the last session crashed, don't rescan right away: the scan may be what crashes.
+        // The list can still be refreshed manually.
+        if (CrashReporter.pendingReport == null) {
+            reloadGames(directoriesChanged = false, firstStartup = true)
+        }
     }
 
     fun setGames(games: List<Game>) {

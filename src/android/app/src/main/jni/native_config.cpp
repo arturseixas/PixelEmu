@@ -3,6 +3,7 @@
 
 #include <string>
 #include <format>
+#include <mutex>
 
 #include <jni.h>
 
@@ -22,6 +23,10 @@
 
 std::unique_ptr<AndroidConfig> global_config;
 std::unique_ptr<AndroidConfig> per_game_config;
+
+// The UI touches the configs and the game directory list from the main thread and from
+// background coroutines at the same time (e.g. adding a game folder while the list reloads).
+static std::recursive_mutex config_mutex;
 
 #ifdef HAS_RESHADE
 static void ResetFxChainToGlobal() {
@@ -50,21 +55,34 @@ Settings::Setting<T>* getSetting(JNIEnv* env, jstring jkey) {
 extern "C" {
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_initializeGlobalConfig(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{config_mutex};
     global_config = std::make_unique<AndroidConfig>();
     FrontendCommon::GenerateSettings();
     ResetFxChainToGlobal();
 }
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_unloadGlobalConfig(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{config_mutex};
     global_config.reset();
 }
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_reloadGlobalConfig(JNIEnv* env, jobject obj) {
-    global_config->AndroidConfig::ReloadAllValues();
+    std::scoped_lock lock{config_mutex};
+    if (!global_config) {
+        LOG_WARNING(Frontend, "Reloading global config before it was loaded, loading it now");
+        global_config = std::make_unique<AndroidConfig>();
+    } else {
+        global_config->AndroidConfig::ReloadAllValues();
+    }
     ResetFxChainToGlobal();
 }
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_saveGlobalConfig(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{config_mutex};
+    if (!global_config) {
+        LOG_ERROR(Frontend, "Tried to save the global config before it was loaded");
+        return;
+    }
     global_config->AndroidConfig::SaveAllValues();
 }
 
@@ -74,20 +92,28 @@ void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_initializePerGameConfig(JNIEnv* 
     auto program_id = EmulationSession::GetProgramId(env, jprogramId);
     auto file_name = Common::Android::GetJString(env, jfileName);
     const auto config_file_name = program_id == 0 ? file_name : std::format("{:016X}", program_id);
+    std::scoped_lock lock{config_mutex};
     per_game_config =
         std::make_unique<AndroidConfig>(config_file_name, Config::ConfigType::PerGameConfig);
 }
 
 jboolean Java_org_yuzu_yuzu_1emu_utils_NativeConfig_isPerGameConfigLoaded(JNIEnv* env,
                                                                           jobject obj) {
+    std::scoped_lock lock{config_mutex};
     return per_game_config != nullptr;
 }
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_savePerGameConfig(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{config_mutex};
+    if (!per_game_config) {
+        LOG_ERROR(Frontend, "Tried to save a per-game config that is not loaded");
+        return;
+    }
     per_game_config->AndroidConfig::SaveAllValues();
 }
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_unloadPerGameConfig(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{config_mutex};
     per_game_config.reset();
 }
 
@@ -304,6 +330,7 @@ jstring Java_org_yuzu_yuzu_1emu_utils_NativeConfig_getDefaultToString(JNIEnv* en
 }
 
 jobjectArray Java_org_yuzu_yuzu_1emu_utils_NativeConfig_getGameDirs(JNIEnv* env, jobject obj) {
+    std::scoped_lock lock{config_mutex};
     jclass gameDirClass = Common::Android::GetGameDirClass();
     jmethodID gameDirConstructor = Common::Android::GetGameDirConstructor();
     jobjectArray jgameDirArray =
@@ -320,6 +347,7 @@ jobjectArray Java_org_yuzu_yuzu_1emu_utils_NativeConfig_getGameDirs(JNIEnv* env,
 
 void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_setGameDirs(JNIEnv* env, jobject obj,
                                                             jobjectArray gameDirs) {
+    std::scoped_lock lock{config_mutex};
     AndroidSettings::values.game_dirs.clear();
     int size = env->GetArrayLength(gameDirs);
 
@@ -350,6 +378,7 @@ void Java_org_yuzu_yuzu_1emu_utils_NativeConfig_addGameDir(JNIEnv* env, jobject 
     jstring juriString = static_cast<jstring>(env->GetObjectField(gameDir, uriStringField));
     jboolean jdeepScanBoolean = env->GetBooleanField(gameDir, deepScanBooleanField);
     std::string uriString = Common::Android::GetJString(env, juriString);
+    std::scoped_lock lock{config_mutex};
     AndroidSettings::values.game_dirs.push_back(
         AndroidSettings::GameDir{uriString, static_cast<bool>(jdeepScanBoolean)});
 }

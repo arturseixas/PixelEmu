@@ -16,6 +16,7 @@
 #include <set>
 #include <sstream>
 #include <span>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -863,32 +864,77 @@ jboolean JNICALL Java_org_yuzu_yuzu_1emu_utils_GpuDriverHelper_supportsCustomDri
 #endif
 }
 
-jobjectArray Java_org_yuzu_yuzu_1emu_utils_GpuDriverHelper_getSystemDriverInfo(
-    JNIEnv* env, jobject j_obj, jobject j_surf, jstring j_hook_lib_dir) {
+} // extern "C"
+
 #ifdef ARCHITECTURE_arm64
-    const char* file_redirect_dir_{};
-    int featureFlags{};
-    std::string hook_lib_dir = Common::Android::GetJString(env, j_hook_lib_dir);
-    auto handle = adrenotools_open_libvulkan(RTLD_NOW, featureFlags, nullptr, hook_lib_dir.c_str(),
-                                             nullptr, nullptr, file_redirect_dir_, nullptr);
-    auto driver_library = std::make_shared<Common::DynamicLibrary>(handle);
-    InputCommon::InputSubsystem input_subsystem;
-    auto window =
-        std::make_unique<EmuWindow_Android>(ANativeWindow_fromSurface(env, j_surf), driver_library);
+namespace {
+struct DriverProbe {
+    u32 driver_version{};
+    std::string driver_name;
+    std::string model_name;
+};
 
-    Vulkan::vk::InstanceDispatch dld;
-    Vulkan::vk::Instance vk_instance = Vulkan::CreateInstance(
-        *driver_library, dld, VK_API_VERSION_1_1, Core::Frontend::WindowSystemType::Android);
+// Queries the driver without a window. These probes used to create a VkSurfaceKHR on a throwaway
+// Surface(SurfaceTexture), which vkCreateAndroidSurfaceKHR rejects on the Pixel 10 (Android 17);
+// the uncaught vk::Exception then aborted the app as soon as the home screen loaded.
+std::optional<DriverProbe> ProbeDriver(JNIEnv* env, jstring j_hook_lib_dir) {
+    try {
+        const char* file_redirect_dir_{};
+        int featureFlags{};
+        const std::string hook_lib_dir = Common::Android::GetJString(env, j_hook_lib_dir);
+        auto handle = adrenotools_open_libvulkan(RTLD_NOW, featureFlags, nullptr,
+                                                 hook_lib_dir.c_str(), nullptr, nullptr,
+                                                 file_redirect_dir_, nullptr);
+        const auto driver_library = std::make_shared<Common::DynamicLibrary>(handle);
+        if (!driver_library->IsOpen()) {
+            LOG_ERROR(Frontend, "Failed to open the system Vulkan driver");
+            return std::nullopt;
+        }
 
-    auto surface = Vulkan::CreateSurface(vk_instance, window->GetWindowInfo());
+        Vulkan::vk::InstanceDispatch dld;
+        const Vulkan::vk::Instance vk_instance =
+            Vulkan::CreateInstance(*driver_library, dld, VK_API_VERSION_1_1);
+        const auto physical_devices = vk_instance.EnumeratePhysicalDevices();
+        if (physical_devices.empty()) {
+            LOG_ERROR(Frontend, "No Vulkan physical devices found");
+            return std::nullopt;
+        }
+        const Vulkan::vk::PhysicalDevice physical_device(physical_devices[0], dld);
+        VkPhysicalDeviceDriverProperties driver{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+            .pNext = nullptr,
+        };
+        VkPhysicalDeviceProperties2 properties{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            .pNext = &driver,
+        };
+        physical_device.GetProperties2(properties);
+        return DriverProbe{
+            .driver_version = properties.properties.driverVersion,
+            .driver_name = Vulkan::vk::GetDriverName(driver),
+            .model_name = properties.properties.deviceName,
+        };
+    } catch (const std::exception& e) {
+        LOG_ERROR(Frontend, "Failed to query the Vulkan driver: {}", e.what());
+        return std::nullopt;
+    }
+}
+} // Anonymous namespace
+#endif
 
-    auto device = Vulkan::CreateDevice(vk_instance, dld, *surface);
+extern "C" {
 
-    auto driver_version = device.GetDriverVersion();
-    auto version_string =
-        std::format("{}.{}.{}", VK_API_VERSION_MAJOR(driver_version),
-                    VK_API_VERSION_MINOR(driver_version), VK_API_VERSION_PATCH(driver_version));
-    auto driver_name = device.GetDriverName();
+jobjectArray Java_org_yuzu_yuzu_1emu_utils_GpuDriverHelper_getSystemDriverInfo(
+    JNIEnv* env, jobject j_obj, [[maybe_unused]] jobject j_surf, jstring j_hook_lib_dir) {
+#ifdef ARCHITECTURE_arm64
+    const auto probe = ProbeDriver(env, j_hook_lib_dir);
+    if (!probe) {
+        return nullptr;
+    }
+    const auto version_string = std::format("{}.{}.{}", VK_API_VERSION_MAJOR(probe->driver_version),
+                                            VK_API_VERSION_MINOR(probe->driver_version),
+                                            VK_API_VERSION_PATCH(probe->driver_version));
+    const auto& driver_name = probe->driver_name;
 #else
     auto driver_version = "1.0.0";
     auto version_string = "1.1.0"; //Assume lowest Vulkan level
@@ -899,31 +945,10 @@ jobjectArray Java_org_yuzu_yuzu_1emu_utils_GpuDriverHelper_getSystemDriverInfo(
     return j_driver_info;
 }
 
-jstring Java_org_yuzu_yuzu_1emu_utils_GpuDriverHelper_getGpuModel(JNIEnv *env, jobject j_obj, jobject j_surf, jstring j_hook_lib_dir) {
+jstring Java_org_yuzu_yuzu_1emu_utils_GpuDriverHelper_getGpuModel(JNIEnv *env, jobject j_obj, [[maybe_unused]] jobject j_surf, jstring j_hook_lib_dir) {
 #ifdef ARCHITECTURE_arm64
-    const char* file_redirect_dir_{};
-    int featureFlags{};
-    std::string hook_lib_dir = Common::Android::GetJString(env, j_hook_lib_dir);
-    auto handle = adrenotools_open_libvulkan(RTLD_NOW, featureFlags, nullptr, hook_lib_dir.c_str(),
-                                             nullptr, nullptr, file_redirect_dir_, nullptr);
-    auto driver_library = std::make_shared<Common::DynamicLibrary>(handle);
-    InputCommon::InputSubsystem input_subsystem;
-    auto window =
-            std::make_unique<EmuWindow_Android>(ANativeWindow_fromSurface(env, j_surf), driver_library);
-
-    Vulkan::vk::InstanceDispatch dld;
-    Vulkan::vk::Instance vk_instance = Vulkan::CreateInstance(
-            *driver_library, dld, VK_API_VERSION_1_1, Core::Frontend::WindowSystemType::Android);
-
-    auto surface = Vulkan::CreateSurface(vk_instance, window->GetWindowInfo());
-
-    auto device = Vulkan::CreateDevice(vk_instance, dld, *surface);
-
-    const std::string model_name{device.GetModelName()};
-
-    window.release();
-
-    return Common::Android::ToJString(env, model_name);
+    const auto probe = ProbeDriver(env, j_hook_lib_dir);
+    return Common::Android::ToJString(env, probe ? probe->model_name : std::string{"Unknown"});
 #else
     return Common::Android::ToJString(env, "no-info");
 #endif
@@ -1318,12 +1343,15 @@ jboolean Java_org_yuzu_yuzu_1emu_NativeLibrary_supportsFrameGeneration(JNIEnv* e
 }
 
 jstring Java_org_yuzu_yuzu_1emu_NativeLibrary_getGpuModel(JNIEnv* env, jobject jobj) {
-    const auto props = GetVulkanDeviceProperties();
-    if (props.deviceID == 0) {
-        return Common::Android::ToJString(env, "Unknown");
+    try {
+        const auto props = GetVulkanDeviceProperties();
+        if (props.deviceID != 0) {
+            return Common::Android::ToJString(env, props.deviceName);
+        }
+    } catch (const std::exception& e) {
+        LOG_ERROR(Frontend, "Failed to query the GPU model: {}", e.what());
     }
-
-    return Common::Android::ToJString(env, props.deviceName);
+    return Common::Android::ToJString(env, "Unknown");
 }
 
 void Java_org_yuzu_yuzu_1emu_NativeLibrary_applySettings(JNIEnv* env, jobject jobj) {

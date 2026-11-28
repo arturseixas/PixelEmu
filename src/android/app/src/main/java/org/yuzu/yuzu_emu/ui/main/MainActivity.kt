@@ -3,6 +3,8 @@
 
 package org.yuzu.yuzu_emu.ui.main
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
 import android.net.Uri
@@ -98,6 +100,8 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
         }
 
         setContentView(binding.root)
+
+        CrashReporter.pendingReport?.let { showCrashReport(it) }
 
         if (savedInstanceState != null) {
             checkedDecryption = savedInstanceState.getBoolean(CHECKED_DECRYPTION)
@@ -297,6 +301,28 @@ class MainActivity : AppCompatActivity(), ThemeProvider {
     fun displayMultiplayerDialog() {
         val dialog = NetPlayDialog(this)
         dialog.show()
+    }
+
+    private fun showCrashReport(report: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.crash_report_title)
+            .setMessage(getString(R.string.crash_report_description) + "\n\n" + report)
+            .setCancelable(false)
+            .setPositiveButton(R.string.crash_report_copy) { _, _ ->
+                getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("PixelEmu crash report", report))
+                CrashReporter.markReported(this)
+                Toast.makeText(this, R.string.crash_report_copied, Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton(R.string.crash_report_share) { _, _ ->
+                CrashReporter.markReported(this)
+                val intent = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, report)
+                startActivity(Intent.createChooser(intent, getString(R.string.crash_report_share)))
+            }
+            .setNegativeButton(R.string.close) { _, _ -> CrashReporter.markReported(this) }
+            .show()
     }
 
     private fun checkKeys() {

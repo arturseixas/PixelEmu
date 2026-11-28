@@ -6,7 +6,6 @@
 
 package org.yuzu.yuzu_emu.utils
 
-import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.os.Build
 import android.view.Surface
@@ -208,13 +207,14 @@ object GpuDriverHelper {
 
     external fun supportsCustomDriverLoading(): Boolean
 
+    // The native side queries the driver without a window; the surface argument is unused.
     external fun getSystemDriverInfo(
-        surface: Surface = Surface(SurfaceTexture(true)),
+        surface: Surface? = null,
         hookLibPath: String = GpuDriverHelper.hookLibPath!!
     ): Array<String>?
 
     external fun getGpuModel(
-        surface: Surface = Surface(SurfaceTexture(true)),
+        surface: Surface? = null,
         hookLibPath: String
     ): String?
 
