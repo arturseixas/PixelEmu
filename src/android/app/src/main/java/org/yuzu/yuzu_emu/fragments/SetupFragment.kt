@@ -61,7 +61,7 @@ class SetupFragment : Fragment() {
 
     private lateinit var pages: MutableList<SetupPage>
 
-    private lateinit var pageButtonCallback: SetupCallback
+    private var pageButtonCallback: SetupCallback? = null
 
     companion object {
         const val KEY_NEXT_VISIBILITY = "NextButtonVisibility"
@@ -411,17 +411,28 @@ class SetupFragment : Fragment() {
     }
 
     private val checkForButtonState: () -> Unit = {
-        val page = pages[binding.viewPager2.currentItem]
-        page.pageButtons?.forEach {
-            if (it.buttonState() == ButtonState.BUTTON_ACTION_COMPLETE) {
-                pageButtonCallback.onStepCompleted(
-                    it.titleId,
-                    pageFullyCompleted = false
-                )
-            }
+        val currentBinding = _binding
+        val callback = pageButtonCallback
+        if (currentBinding != null && callback == null) {
+            // The fragment was recreated while a file picker was open (the system destroyed the
+            // activity in the background), so no page button registered its callback. Rebinding
+            // the current page recomputes the state of its buttons.
+            currentBinding.viewPager2.adapter?.notifyItemChanged(
+                currentBinding.viewPager2.currentItem
+            )
+        } else if (currentBinding != null && callback != null) {
+            val page = pages[currentBinding.viewPager2.currentItem]
+            page.pageButtons?.forEach {
+                if (it.buttonState() == ButtonState.BUTTON_ACTION_COMPLETE) {
+                    callback.onStepCompleted(
+                        it.titleId,
+                        pageFullyCompleted = false
+                    )
+                }
 
-            if (page.pageSteps() == PageState.COMPLETE) {
-                pageButtonCallback.onStepCompleted(0, pageFullyCompleted = true)
+                if (page.pageSteps() == PageState.COMPLETE) {
+                    callback.onStepCompleted(0, pageFullyCompleted = true)
+                }
             }
         }
     }
