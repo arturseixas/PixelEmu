@@ -281,6 +281,12 @@ struct GPU::Impl {
         gpu_thread.TickGPU(is_async);
     }
 
+    bool IsCompositePending() const {
+        const u64 fence = pending_composite_fence;
+        return fence != 0 && !shutting_down.load(std::memory_order_relaxed) &&
+               CurrentSyncRequestFence() < fence;
+    }
+
     void WaitForComposite() {
         const u64 fence = pending_composite_fence;
         if (fence == 0) {
@@ -466,6 +472,10 @@ void GPU::RequestComposite(std::vector<Tegra::FramebufferConfig>&& layers,
 
 void GPU::WaitForComposite() {
     impl->WaitForComposite();
+}
+
+bool GPU::IsCompositePending() const {
+    return impl->IsCompositePending();
 }
 
 std::vector<u8> GPU::GetAppletCaptureBuffer() {

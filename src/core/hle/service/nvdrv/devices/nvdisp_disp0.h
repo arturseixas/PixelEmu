@@ -42,6 +42,8 @@ public:
 
     void WaitForComposite();
 
+    bool IsCompositePending() const;
+
     Kernel::KEvent* QueryEvent(u32 event_id) override;
 
 private:

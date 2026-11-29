@@ -98,6 +98,10 @@ void nvdisp_disp0::WaitForComposite() {
     system.GPU().WaitForComposite();
 }
 
+bool nvdisp_disp0::IsCompositePending() const {
+    return system.GPU().IsCompositePending();
+}
+
 Kernel::KEvent* nvdisp_disp0::QueryEvent(u32 event_id) {
     LOG_CRITICAL(Service_NVDRV, "Unknown DISP Event {}", event_id);
     return nullptr;

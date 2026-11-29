@@ -70,7 +70,16 @@ u32 HardwareComposer::ComposeLocked(f32* out_speed_scale, Display& display,
         return 1;
     }
 
-    // Wait for the previous composite, bounding the number of in-flight composites.
+    // Bound the number of in-flight composites, but never stall the guest's vsync on host GPU
+    // work: when the previous composite is still queued, skip composing this period and let the
+    // caller signal vsync anyway. Guest time then keeps advancing at 60 Hz like on hardware, so
+    // games that compensate for missed vsyncs run at full speed instead of in slow motion when
+    // the host renders below 60 fps.
+    if (nvdisp.IsCompositePending()) {
+        m_frame_number += 1;
+        this->ReleaseFramebuffersLocked(display);
+        return 1;
+    }
     nvdisp.WaitForComposite();
 
     // Determine the number of vsync periods to wait before composing again.

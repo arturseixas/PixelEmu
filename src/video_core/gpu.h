@@ -219,6 +219,9 @@ public:
 
     void WaitForComposite();
 
+    /// Returns true while the last requested composite has not been processed yet.
+    [[nodiscard]] bool IsCompositePending() const;
+
     std::vector<u8> GetAppletCaptureBuffer();
 
     /// Performs any additional setup necessary in order to begin GPU emulation.
