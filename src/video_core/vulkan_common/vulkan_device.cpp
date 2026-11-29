@@ -731,6 +731,13 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
 
         // Mixing depth STORE with stencil DONT_CARE faults in the driver's ZLS setup.
         needs_matching_depth_stencil_ops = true;
+
+        // SIGSEGV inside the driver's QueueSubmit while games run; descriptor buffers are made
+        // resident at submit time and are the least exercised binding path on this driver, so
+        // use descriptor sets / push descriptors instead.
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers: not using VK_EXT_descriptor_buffer");
+        RemoveExtensionFeature(extensions.descriptor_buffer, features.descriptor_buffer,
+                               VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME);
     }
 
     const auto dyna_state = Settings::values.dyna_state.GetValue();
