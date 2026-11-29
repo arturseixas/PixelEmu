@@ -60,6 +60,7 @@ private:
     void UpdateFrameRateHint();
     void UpdateObservedFrameRate();
     [[nodiscard]] float GetFrameRateHint() const;
+    [[nodiscard]] float GetObservedFrameRateHint() const;
     [[nodiscard]] float GetFrameTimeVerifiedHint() const;
     [[nodiscard]] static float GetPresentedFrameMultiplier();
     [[nodiscard]] static float QuantizeFrameRateHint(float frame_rate);

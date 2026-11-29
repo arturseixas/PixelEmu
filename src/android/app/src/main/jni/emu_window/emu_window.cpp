@@ -132,6 +132,18 @@ float EmuWindow_Android::GetPresentedFrameMultiplier() {
 }
 
 float EmuWindow_Android::GetFrameRateHint() const {
+    const float hint = GetObservedFrameRateHint();
+    if (hint <= 0.0f) {
+        return hint;
+    }
+    // Never ask for a refresh rate below the game's nominal one. With FIFO presentation the
+    // panel rate caps the frame rate; once it follows a slow stretch (e.g. 40 fps while
+    // shaders build) the observed rate cannot climb back above it, and frame-locked games
+    // such as Mario Kart 8 Deluxe stay in slow motion.
+    return (std::max)(hint, QuantizeFrameRateHint(60.0f * GetPresentedFrameMultiplier()));
+}
+
+float EmuWindow_Android::GetObservedFrameRateHint() const {
     const float presented_multiplier = GetPresentedFrameMultiplier();
     const float observed_rate =
         std::clamp(m_smoothed_present_rate * presented_multiplier, 0.0f, 240.0f);
