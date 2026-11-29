@@ -738,6 +738,12 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
         LOG_WARNING(Render_Vulkan, "PowerVR drivers: not using VK_EXT_descriptor_buffer");
         RemoveExtensionFeature(extensions.descriptor_buffer, features.descriptor_buffer,
                                VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME);
+
+        // SIGSEGV (fault 0x8) in UpdateDescriptorsWithTemplate under
+        // vkCmdPushDescriptorSetWithTemplate a few seconds into games; update regular
+        // descriptor sets instead, which is the path nearly every Android game exercises.
+        LOG_WARNING(Render_Vulkan, "PowerVR drivers crash pushing descriptor templates");
+        RemoveExtension(extensions.push_descriptor, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
     }
 
     const auto dyna_state = Settings::values.dyna_state.GetValue();
