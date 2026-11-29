@@ -2713,8 +2713,12 @@ ImageView::ImageView(TextureCacheRuntime& runtime, const VideoCommon::NullImageV
 
     null_image = MakeImage(*device, runtime.memory_allocator, info, {});
     image_handle = *null_image;
+    // The image is not mutable-format, so its views must use the exact format it was created
+    // with, which may be an alternative of A8B8G8R8 (e.g. R8G8B8A8 on PowerVR).
+    const VkFormat null_format =
+        MaxwellToVK::SurfaceFormat(*device, FormatType::Optimal, false, info.format).format;
     for (u32 i = 0; i < Shader::NUM_TEXTURE_TYPES; i++) {
-        image_views[i] = MakeView(VK_FORMAT_A8B8G8R8_UNORM_PACK32, VK_IMAGE_ASPECT_COLOR_BIT);
+        image_views[i] = MakeView(null_format, VK_IMAGE_ASPECT_COLOR_BIT);
     }
 }
 

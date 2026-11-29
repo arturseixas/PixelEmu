@@ -295,7 +295,7 @@ FormatInfo SurfaceFormat(const Device& device, FormatType format_type, bool with
         }
     }
     bool const attachable = (tuple.usage & usage_attachable) != 0;
-    bool const storage = (tuple.usage & usage_storage) != 0;
+    bool storage = (tuple.usage & usage_storage) != 0;
     VkFormatFeatureFlags usage{};
     switch (format_type) {
     case FormatType::Buffer:
@@ -312,6 +312,12 @@ FormatInfo SurfaceFormat(const Device& device, FormatType format_type, bool with
         }
         if (storage) {
             usage |= VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
+            // Images must not request a usage their format lacks (PowerVR has no storage for
+            // BGRA8): keep them usable as textures and render targets without storage.
+            if (!device.HasSupportedFormat(tuple.format, usage, format_type)) {
+                usage &= ~VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
+                storage = false;
+            }
         }
         break;
     }

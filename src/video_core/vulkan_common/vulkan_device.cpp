@@ -107,6 +107,33 @@ constexpr std::array B10G11R11_UFLOAT_PACK32{
     VK_FORMAT_UNDEFINED,
 };
 
+// The *_PACK32 ABGR8 formats have the same memory layout as RGBA8 on little-endian hosts, and
+// RGBA8 is required to support storage images while ABGR8_PACK32 is not (PowerVR lacks it).
+constexpr std::array A8B8G8R8_UNORM_PACK32{
+    VK_FORMAT_R8G8B8A8_UNORM,
+    VK_FORMAT_UNDEFINED,
+};
+
+constexpr std::array A8B8G8R8_SNORM_PACK32{
+    VK_FORMAT_R8G8B8A8_SNORM,
+    VK_FORMAT_UNDEFINED,
+};
+
+constexpr std::array A8B8G8R8_UINT_PACK32{
+    VK_FORMAT_R8G8B8A8_UINT,
+    VK_FORMAT_UNDEFINED,
+};
+
+constexpr std::array A8B8G8R8_SINT_PACK32{
+    VK_FORMAT_R8G8B8A8_SINT,
+    VK_FORMAT_UNDEFINED,
+};
+
+constexpr std::array A8B8G8R8_SRGB_PACK32{
+    VK_FORMAT_R8G8B8A8_SRGB,
+    VK_FORMAT_UNDEFINED,
+};
+
 } // namespace Alternatives
 
 template <typename T>
@@ -117,6 +144,16 @@ void SetNext(void**& next, T& data) {
 
 constexpr const VkFormat* GetFormatAlternatives(VkFormat format) {
     switch (format) {
+    case VK_FORMAT_A8B8G8R8_UNORM_PACK32:
+        return Alternatives::A8B8G8R8_UNORM_PACK32.data();
+    case VK_FORMAT_A8B8G8R8_SNORM_PACK32:
+        return Alternatives::A8B8G8R8_SNORM_PACK32.data();
+    case VK_FORMAT_A8B8G8R8_UINT_PACK32:
+        return Alternatives::A8B8G8R8_UINT_PACK32.data();
+    case VK_FORMAT_A8B8G8R8_SINT_PACK32:
+        return Alternatives::A8B8G8R8_SINT_PACK32.data();
+    case VK_FORMAT_A8B8G8R8_SRGB_PACK32:
+        return Alternatives::A8B8G8R8_SRGB_PACK32.data();
     case VK_FORMAT_S8_UINT:
         return Alternatives::STENCIL8_UINT.data();
     case VK_FORMAT_D24_UNORM_S8_UINT:
@@ -920,6 +957,23 @@ void Device::SaveStaticPipelineCache() const {
     } catch (const std::ios_base::failure& e) {
         Common::FS::RemoveFile(filename);
     }
+}
+
+bool Device::HasSupportedFormat(VkFormat wanted_format, VkFormatFeatureFlags wanted_usage,
+                                FormatType format_type) const {
+    if (IsFormatSupported(wanted_format, wanted_usage, format_type)) {
+        return true;
+    }
+    const VkFormat* alternatives = GetFormatAlternatives(wanted_format);
+    if (alternatives == nullptr) {
+        return false;
+    }
+    for (std::size_t i = 0; alternatives[i] != VK_FORMAT_UNDEFINED; ++i) {
+        if (IsFormatSupported(alternatives[i], wanted_usage, format_type)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 VkFormat Device::GetSupportedFormat(VkFormat wanted_format, VkFormatFeatureFlags wanted_usage,

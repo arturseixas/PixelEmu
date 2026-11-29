@@ -240,6 +240,10 @@ public:
     VkFormat GetSupportedFormat(VkFormat wanted_format, VkFormatFeatureFlags wanted_usage,
                                 FormatType format_type) const;
 
+    /// Returns true if the format or one of its alternatives supports the usage, without logging.
+    bool HasSupportedFormat(VkFormat wanted_format, VkFormatFeatureFlags wanted_usage,
+                            FormatType format_type) const;
+
     /// Returns true if a format is supported.
     bool IsFormatSupported(VkFormat wanted_format, VkFormatFeatureFlags wanted_usage,
                            FormatType format_type) const;
