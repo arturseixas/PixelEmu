@@ -1112,6 +1112,11 @@ bool Device::HasTimelineSemaphore() const {
     if (GetDriverID() == VK_DRIVER_ID_MESA_TURNIP) {
         return false;
     }
+    // PowerVR emulates timeline semaphores on a driver background thread, and a game crashed in
+    // QueueSubmit on the timeline submit path; use the fence-based path (as on Turnip).
+    if (GetDriverID() == VK_DRIVER_ID_IMAGINATION_PROPRIETARY) {
+        return false;
+    }
     return features.timeline_semaphore.timelineSemaphore;
 }
 
