@@ -150,7 +150,8 @@ VkBufferView Buffer::View(u32 offset, u32 size, VideoCore::Surface::PixelFormat 
             .buffer = *buffer,
             .format = MaxwellToVK::SurfaceFormat(*device, FormatType::Buffer, false, format).format,
             .offset = offset,
-            .range = size,
+            // A zero range is invalid; the null buffer is bound whole.
+            .range = size != 0 ? VkDeviceSize{size} : VK_WHOLE_SIZE,
         }),
     });
     return *views.back().handle;
@@ -729,13 +730,19 @@ void BufferCacheRuntime::ReserveNullBuffer() {
 }
 
 vk::Buffer BufferCacheRuntime::CreateNullBuffer() {
+    // Without nullDescriptor (e.g. PowerVR) this buffer also backs unbound uniform, storage and
+    // texel buffer descriptors, so it needs those usages and room for a full 64 KiB guest
+    // constant buffer; descriptors created from it are otherwise invalid.
     VkBufferCreateInfo create_info{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .pNext = nullptr,
         .flags = 0,
-        .size = 4,
+        .size = (std::min)(VkDeviceSize{64 * 1024}, VkDeviceSize{device.GetMaxUniformBufferRange()}),
         .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                 VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+                 VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+                 VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                 VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT |
+                 VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .queueFamilyIndexCount = 0,
         .pQueueFamilyIndices = nullptr,

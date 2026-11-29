@@ -47,6 +47,11 @@ public:
         return device_address;
     }
 
+    /// True for the stand-in buffer used for unbound slots when there is no nullDescriptor.
+    [[nodiscard]] bool IsNullBuffer() const noexcept {
+        return is_null;
+    }
+
     [[nodiscard]] bool IsSparseCompatible() const noexcept {
         return sparse_compatible;
     }
@@ -241,6 +246,10 @@ private:
         const VkBuffer handle = buffer.Handle();
         if (handle == VK_NULL_HANDLE) {
             guest_descriptor_queue.AddBuffer(handle, 0, 0, VK_WHOLE_SIZE);
+        } else if (buffer.IsNullBuffer()) {
+            // Unbound slots use the null buffer when there is no nullDescriptor; a zero range is
+            // invalid, so bind the whole (uniform-range sized) buffer instead.
+            guest_descriptor_queue.AddBuffer(handle, buffer.DeviceAddress(), 0, VK_WHOLE_SIZE);
         } else {
             guest_descriptor_queue.AddBuffer(handle, buffer.DeviceAddress(), offset, size);
         }

@@ -341,6 +341,11 @@ public:
     bool ShouldBoostClocks() const;
 
     /// Returns uniform buffer alignment requirement.
+    /// Returns the maximum range of a uniform buffer descriptor.
+    u32 GetMaxUniformBufferRange() const {
+        return properties.properties.limits.maxUniformBufferRange;
+    }
+
     VkDeviceSize GetUniformBufferAlignment() const {
         return properties.properties.limits.minUniformBufferOffsetAlignment;
     }
